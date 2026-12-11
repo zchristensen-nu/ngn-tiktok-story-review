@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TikTok story match review</title>
+<meta name="description" content="Side-by-side check of Northeastern Global News TikToks against the stories they were matched to.">
+<meta name="robots" content="noindex">
+<link rel="preload" as="image" href="t0.jpg">
+<link rel="preload" as="image" href="s0.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&display=swap">
+<style>
+/* Layout idea: one row per TikTok. Social post on the left (sans, portrait cover),
+   news story on the right (serif headline, landscape photo), verdict bar underneath. */
+:root {
+  --bg: #f3f4f7;
+  --surface: #ffffff;
+  --sunken: #eceef2;
+  --ink: #15181e;
+  --muted: #5a6271;
+  --line: #dcdfe6;
+  --accent: #2c47d6;
+  --accent-ink: #ffffff;
+  --accent-soft: #e7ebfc;
+  --ok: #17794a;
+  --ok-soft: #e1f3e9;
+  --warn: #9a5b06;
+  --warn-soft: #fbeed6;
+  --bad: #b92d27;
+  --bad-soft: #fbe5e3;
+  --display: "Source Serif 4", "Iowan Old Style", Georgia, serif;
+  --body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --radius: 10px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #101216; --surface: #181b22; --sunken: #20242d; --ink: #eceef3; --muted: #9aa2b1; --line: #2b303b;
+    --accent: #8fa3ff; --accent-ink: #0d1230; --accent-soft: #232b52;
+    --ok: #5fcc95; --ok-soft: #173326; --warn: #e5a94c; --warn-soft: #3a2c12; --bad: #f1807a; --bad-soft: #3d1d1b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #101216; --surface: #181b22; --sunken: #20242d; --ink: #eceef3; --muted: #9aa2b1; --line: #2b303b;
+  --accent: #8fa3ff; --accent-ink: #0d1230; --accent-soft: #232b52;
+  --ok: #5fcc95; --ok-soft: #173326; --warn: #e5a94c; --warn-soft: #3a2c12; --bad: #f1807a; --bad-soft: #3d1d1b;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 15px/1.5 var(--body); }
+a { color: inherit; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+[hidden] { display: none !important; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+
+/* Masthead */
+.mast { padding: 36px 0 20px; }
+.eyebrow { margin: 0 0 8px; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+h1 { margin: 0; font: 600 34px/1.15 var(--display); letter-spacing: -.01em; text-wrap: balance; }
+.lede { margin: 10px 0 0; max-width: 64ch; color: var(--muted); font-size: 16px; }
+
+/* Status tabs double as the summary */
+.tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 24px; }
+.tab { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; padding: 12px 14px; text-align: left; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.tab b { font: 600 26px/1.1 var(--display); font-variant-numeric: tabular-nums; }
+.tab span { font-size: 13px; color: var(--muted); }
+.tab:hover { border-color: var(--muted); }
+.tab[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
+.tab[aria-pressed="true"] span { color: var(--ink); }
+.tabnote { margin: 12px 0 0; max-width: 78ch; color: var(--muted); }
+
+/* Sticky toolbar */
+.bar { position: sticky; top: 0; z-index: 5; margin-top: 18px; padding: 10px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.bar-in { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; }
+.field { height: 36px; padding: 0 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.field:hover { border-color: var(--muted); }
+#q { flex: 1 1 200px; min-width: 0; }
+.progress { display: flex; align-items: center; gap: 10px; margin-left: auto; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.meter { width: 100px; height: 6px; border-radius: 3px; background: var(--sunken); overflow: hidden; }
+.meter i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+.tally { display: flex; gap: 8px; font-weight: 600; }
+.tally .ok { color: var(--ok); }
+.tally .wrong { color: var(--bad); }
+.tally .unsure { color: var(--warn); }
+.btn { height: 36px; padding: 0 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; font-weight: 500; white-space: nowrap; }
+.btn:hover { border-color: var(--muted); }
+.sync { display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: space-between; margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+.sync kbd { padding: 2px 6px; font: 500 12px var(--body); background: var(--surface); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; }
+.sync .warn { color: var(--warn); }
+
+/* Pair cards */
+.list { display: flex; flex-direction: column; gap: 14px; padding: 14px 0 80px; counter-reset: pair; }
+.pair { counter-increment: pair; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: var(--radius); scroll-margin-top: 70px; }
+.pair.cur { border-top-color: var(--accent); border-right-color: var(--accent); border-bottom-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.pair.cur:not([data-v]) { border-left-color: var(--accent); }
+.pair[data-v="ok"] { border-left-color: var(--ok); }
+.pair[data-v="wrong"] { border-left-color: var(--bad); }
+.pair[data-v="unsure"] { border-left-color: var(--warn); }
+.head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.num::before { content: counter(pair); font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink); }
+.pill { padding: 4px 10px; line-height: 1.3; border-radius: 99px; font-size: 12px; font-weight: 600; border: 1px solid var(--line); color: var(--ink); white-space: nowrap; }
+.pill.d { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.pill.e::before { content: "✓ "; }
+.flag { padding: 4px 8px; line-height: 1.3; border-radius: 4px; background: var(--warn-soft); color: var(--warn); font-size: 12px; font-weight: 500; }
+.mark { margin-left: auto; font-weight: 600; }
+.pair[data-v="ok"] .mark { color: var(--ok); }
+.pair[data-v="wrong"] .mark { color: var(--bad); }
+.pair[data-v="unsure"] .mark { color: var(--warn); }
+
+.sides { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.side { display: flex; gap: 14px; padding: 16px; min-width: 0; }
+.side + .side { border-left: 1px solid var(--line); }
+.body { min-width: 0; flex: 1; }
+.sp { display: block; flex: none; background-color: var(--sunken); background-repeat: no-repeat; border-radius: 6px; border: 1px solid var(--line); }
+.cover { width: 132px; aspect-ratio: 3 / 4; align-self: flex-start; }
+.shot { width: 204px; aspect-ratio: 3 / 2; align-self: flex-start; }
+.kicker { margin: 0 0 6px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); font-variant-numeric: tabular-nums; }
+.kicker em { font-style: normal; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.caption { margin: 0; overflow-wrap: anywhere; }
+.caption .tag { color: var(--muted); }
+.hed { margin: 0; font: 600 19px/1.3 var(--display); text-wrap: balance; overflow-wrap: anywhere; }
+.hed a { text-decoration: none; }
+.hed a:hover { text-decoration: underline; }
+.out { display: inline-block; margin-top: 8px; font-size: 13px; font-weight: 500; color: var(--accent); text-decoration: none; overflow-wrap: anywhere; }
+.out:hover { text-decoration: underline; }
+.out::after { content: " ↗"; }
+.out.url::after { content: none; }
+
+/* Right side when there is no direct story */
+.none { flex-direction: column; gap: 10px; }
+.none .why { margin: 0; color: var(--muted); }
+.main { display: flex; gap: 14px; }
+.rel { display: flex; gap: 12px; align-items: flex-start; }
+.rel .shot { width: 96px; }
+.rel .hed { font-size: 16px; }
+.rel .kicker { margin-bottom: 3px; }
+.empty { padding: 18px; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); }
+
+/* Verdict bar */
+.review { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--line); background: var(--sunken); border-radius: 0 0 var(--radius) var(--radius); }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg button { height: 34px; padding: 0 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; font-weight: 500; white-space: nowrap; }
+.seg button:hover { border-color: var(--muted); }
+.seg button[aria-pressed="true"][data-v="ok"] { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+.seg button[aria-pressed="true"][data-v="wrong"] { background: var(--bad-soft); border-color: var(--bad); color: var(--bad); }
+.seg button[aria-pressed="true"][data-v="unsure"] { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
+.note { flex: 1 1 240px; min-width: 0; height: 34px; padding: 0 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.note::placeholder { color: var(--muted); opacity: .8; }
+
+.blank { padding: 48px 16px; text-align: center; color: var(--muted); }
+.foot { padding: 0 0 40px; font-size: 13px; color: var(--muted); max-width: 78ch; }
+
+@media (max-width: 860px) {
+  .tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tab:last-child { grid-column: 1 / -1; }
+  .sides { grid-template-columns: minmax(0, 1fr); }
+  .side + .side { border-left: 0; border-top: 1px solid var(--line); }
+  .progress { margin-left: 0; flex: 1 1 auto; }
+  .keys { display: none; }
+  .bar { position: static; }
+  .pair { scroll-margin-top: 10px; }
+}
+@media (max-width: 480px) {
+  h1 { font-size: 28px; }
+  .side:not(.none), .main { flex-direction: column; }
+  .side:first-child { flex-direction: row; }
+  .main .shot, .side:not(.none) > .shot { width: 100%; }
+  .cover { width: 84px; }
+  .rel .shot { width: 84px; }
+  #sort, #rv { flex: 1 1 130px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+.link { padding: 0; border: 0; background: none; color: var(--accent); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+dialog { width: min(400px, calc(100vw - 32px)); padding: 24px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); }
+dialog::backdrop { background: rgb(10 12 18 / .55); }
+dialog form { display: flex; flex-direction: column; gap: 10px; }
+dialog h2 { margin: 0; font: 600 22px/1.2 var(--display); }
+dialog p { margin: 0 0 6px; color: var(--muted); }
+dialog label { font-size: 13px; font-weight: 600; }
+.btn.primary { margin-top: 6px; background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="mast">
+    <p class="eyebrow">Northeastern Global News · TikTok embed backfill</p>
+    <h1>Does each TikTok match its story?</h1>
+    <p class="lede">Every TikTok from @northeasternglobalnews, paired with the news.northeastern.edu story it was made from. Open both, then mark the pair. <span id="audited"></span></p>
+    <div class="tabs" role="group" aria-label="Filter by match status" id="tabs"></div>
+    <p class="tabnote" id="tabnote"></p>
+  </header>
+</div>
+
+<div class="bar">
+  <div class="wrap bar-in">
+    <input class="field" id="q" type="search" placeholder="Search captions and headlines" aria-label="Search captions and headlines">
+    <select class="field" id="rv" aria-label="Filter by your marks">
+      <option value="all">All marks</option>
+      <option value="todo">Not checked yet</option>
+      <option value="ok">Marked correct</option>
+      <option value="wrong">Marked wrong</option>
+      <option value="unsure">Marked not sure</option>
+    </select>
+    <select class="field" id="sort" aria-label="Sort">
+      <option value="new">Newest first</option>
+      <option value="old">Oldest first</option>
+      <option value="views">Most viewed first</option>
+    </select>
+    <div class="progress"><span id="prog">0 checked</span><span class="meter" aria-hidden="true"><i id="meter"></i></span><span class="tally" id="tally"></span></div>
+    <button class="btn" id="copy" type="button" title="Copy every pair with its mark and note, ready to paste into a spreadsheet">Copy results</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <p class="sync"><span><span id="sync">Loading…</span> <button class="link" id="me" type="button"></button></span><span class="keys">Keys: <kbd>J</kbd> <kbd>K</kbd> next and previous · <kbd>1</kbd> correct · <kbd>2</kbd> wrong · <kbd>3</kbd> not sure</span></p>
+  <main class="list" id="list" aria-live="off"></main>
+  <p class="blank" id="blank" hidden>Nothing matches these filters. <button class="btn" id="clear" type="button">Clear search and filters</button></p>
+  <p class="foot">How the pairs were made: “Already embedded” means the TikTok’s video ID was found inside the story, so it is exact. The other pairs were matched by comparing each caption with story headlines and text published since June 2023, so they need a human check. View counts are from the audit date. Marks are saved to a shared Google Sheet with the reviewer’s name; a pair marked twice keeps the latest mark.</p>
+</div>
+
+<dialog id="who" aria-labelledby="whohead">
+  <form method="dialog" id="whoform">
+    <h2 id="whohead">Who’s reviewing?</h2>
+    <p>Your name is saved next to each pair you mark, so the team can see who checked it.</p>
+    <label for="whoname">Your name</label>
+    <input class="field" id="whoname" required maxlength="60" autocomplete="name">
+    <button class="btn primary">Start reviewing</button>
+  </form>
+</dialog>
+
+<script>
+(() => {
+"use strict";
+const $ = (id) => document.getElementById(id);
+const el = (tag, attrs, ...kids) => {
+  const n = document.createElement(tag);
+  for (const k in attrs || {}) {
+    const v = attrs[k];
+    if (v == null || v === false) continue;
+    if (k === "class") n.className = v; else if (k === "text") n.textContent = v; else n.setAttribute(k, v);
+  }
+  for (const c of kids.flat()) if (c != null) n.append(c);
+  return n;
+};
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const day = (iso) => { const [y, m, d] = iso.split("-"); return `${+d} ${MONTHS[m - 1]} ${y}`; };
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+
+const TABS = [
+  { k: "d", slug: "needs-embed", label: "Needs embed", note: "A clear source story that has no TikTok embedded on it yet. These are the backfill candidates. They were matched from the caption and headline, so check each one before embedding." },
+  { k: "e", slug: "embedded", label: "Already embedded", note: "The story already contains this exact TikTok. Matched by video ID, so these are reliable and only need a spot check." },
+  { k: "r", slug: "related", label: "Related only", note: "No story was written from this TikTok, but the stories shown cover the same subject. Decide whether one is close enough to carry the embed." },
+  { k: "n", slug: "no-story", label: "No story found", note: "Nothing on the site matches. Most of these are campus-life clips. If you know the story, paste its link in the note." },
+  { k: "all", slug: "all", label: "All TikToks", note: "Every TikTok on the account, from 31 October 2023 to 19 November 2026." },
+];
+const PILL = { d: "Needs embed", e: "Already embedded", r: "Related only", n: "No story found" };
+const VERDICTS = {
+  d: [["ok", "Correct match"], ["wrong", "Wrong story"], ["unsure", "Not sure"]],
+  e: [["ok", "Correct match"], ["wrong", "Wrong story"], ["unsure", "Not sure"]],
+  r: [["ok", "Agree, related only"], ["wrong", "A direct story exists"], ["unsure", "Not sure"]],
+  n: [["ok", "Agree, no story"], ["wrong", "A story exists"], ["unsure", "Not sure"]],
+};
+const MARK = { ok: "Marked correct", wrong: "Marked wrong", unsure: "Marked not sure" };
+const FLAGS = {
+  "photo carousel: TikTok oEmbed does not support it": "Photo post: the standard TikTok embed won’t work",
+  "story already embeds a different TikTok": "This story already has a different TikTok embedded",
+};
+
+let DATA = null;
+const cards = new Map();          // tiktok id -> {row, node, btns, note, mark, hay}
+const reviews = Object.create(null); // tiktok id -> {v, note}
+const state = { tab: "d", q: "", rv: "all", sort: "new" };
+let cur = null;                   // id of the keyboard-current card
+
+/* ---------- saving marks ---------- */
+// Marks go to a Google Sheet through the Apps Script in apps-script/Code.gs. See SETUP.md.
+const SCRIPT_URL = "";
+const LS = "tiktok-story-review-v1";
+const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(LS + k)); return v == null ? d : v; } catch (e) { return d; } };
+const store = (k, v) => { try { localStorage.setItem(LS + k, JSON.stringify(v)); } catch (e) { /* private mode */ } };
+let me = String(read("-name", "") || "");
+const dirty = new Set(read("-dirty", []));   // ids whose latest mark has not reached the sheet yet
+let sending = false, failed = false, retry = 0;
+const isEmpty = (r) => !r || (!r.v && !r.note);
+const keep = () => { store("", reviews); store("-dirty", [...dirty]); };
+const setSync = (text, warn) => { const n = $("sync"); n.textContent = text; n.className = warn ? "warn" : ""; };
+function status() {
+  if (!SCRIPT_URL) return setSync("The shared sheet isn’t connected yet. Marks are kept in this browser only.", true);
+  if (failed) return setSync(dirty.size ? `Couldn’t reach the shared sheet. ${plural(dirty.size, "mark")} waiting in this browser, and the page will keep trying.` : "Couldn’t load the team’s marks. Reload the page to try again.", true);
+  setSync(dirty.size ? "Saving…" : "Every mark is saved to the team’s shared sheet.");
+}
+function setReview(id, patch) {
+  const r = Object.assign({ v: "", note: "" }, reviews[id], patch, { by: me });
+  if (isEmpty(r)) delete reviews[id]; else reviews[id] = r;
+  dirty.add(id); keep(); paint(id); progress(); status(); flush();
+}
+// One request at a time, always sending the newest state of each pair.
+async function flush() {
+  if (!SCRIPT_URL || sending) return;
+  sending = true; clearTimeout(retry);
+  while (dirty.size) {
+    const id = dirty.values().next().value, c = cards.get(id);
+    if (!c) { dirty.delete(id); continue; }
+    const r = reviews[id] || {}, sent = JSON.stringify(r);
+    try {
+      const res = await fetch(SCRIPT_URL, { method: "POST", signal: AbortSignal.timeout(20000), body: JSON.stringify({
+        id, url: c.row.u, date: c.row.d, status: PILL[c.row.st], story: c.row.s != null ? DATA.stories[c.row.s].u : "",
+        v: r.v || "", note: r.note || "", name: r.by || me }) });
+      const j = await res.json();
+      if (!j.ok) throw new Error(j.error);
+      if (JSON.stringify(reviews[id] || {}) === sent) dirty.delete(id);   // otherwise it changed while sending: go round again
+      failed = false;
+    } catch (e) { failed = true; retry = setTimeout(flush, 30000); break; }
+  }
+  sending = false; keep(); status();
+}
+// Everyone's marks, so a reviewer sees what is already checked. Marks still waiting to send are left alone.
+async function pull() {
+  if (!SCRIPT_URL) return;
+  try {
+    const j = await (await fetch(SCRIPT_URL, { signal: AbortSignal.timeout(20000) })).json();
+    const seen = new Set();
+    for (const x of j.rows || []) {
+      const id = String(x.id); seen.add(id);
+      if (dirty.has(id) || !cards.has(id)) continue;
+      const r = { v: MARK[x.v] ? x.v : "", note: String(x.note || ""), by: String(x.name || "") };
+      if (isEmpty(r)) delete reviews[id]; else reviews[id] = r;
+      paint(id);
+    }
+    for (const id in reviews) if (!seen.has(id) && !dirty.has(id)) { delete reviews[id]; paint(id); }
+    failed = false; keep(); progress();
+  } catch (e) { failed = true; }
+  status();
+}
+async function connect() {
+  Object.assign(reviews, read("", {}));
+  for (const id of cards.keys()) paint(id);
+  progress(); status();
+  await pull(); flush();
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && DATA) pull().then(flush); });
+window.addEventListener("online", flush);
+
+/* ---------- who is reviewing ---------- */
+const who = $("who");
+function showMe() { $("me").textContent = me ? `Reviewing as ${me}` : "Add your name"; }
+function askName() { $("whoname").value = me; who.showModal(); }
+$("me").addEventListener("click", askName);
+who.addEventListener("cancel", (e) => { if (!me) e.preventDefault(); });
+$("whoform").addEventListener("submit", (e) => {
+  const v = $("whoname").value.trim().slice(0, 60);
+  if (!v) { e.preventDefault(); return; }
+  me = v; store("-name", me); showMe();
+});
+
+/* ---------- building cards ---------- */
+function sprite(node, prefix, i) {
+  const pos = i % DATA.per, col = pos % DATA.cols, row = Math.floor(pos / DATA.cols);
+  node.dataset.bg = `${prefix}${Math.floor(i / DATA.per)}.jpg`;
+  node.style.backgroundSize = `${DATA.cols * 100}% ${DATA.rowsPer * 100}%`;
+  node.style.backgroundPosition = `${col / (DATA.cols - 1) * 100}% ${row / (DATA.rowsPer - 1) * 100}%`;
+  lazy.observe(node);
+}
+const lazy = new IntersectionObserver((entries) => {
+  for (const e of entries) if (e.isIntersecting) { e.target.style.backgroundImage = `url("${e.target.dataset.bg}")`; lazy.unobserve(e.target); }
+}, { rootMargin: "800px 0px" });
+
+function caption(text) {
+  const p = el("p", { class: "caption" });
+  text.split(/(#[\p{L}\p{N}_]+)/u).forEach((part) => {
+    if (part) p.append(part[0] === "#" ? el("span", { class: "tag", text: part }) : part);
+  });
+  return p;
+}
+const gapText = (g) => g === 0 ? "TikTok posted the same day as the story"
+  : g > 0 ? `TikTok posted ${plural(g, "day")} after the story`
+  : `TikTok posted ${plural(-g, "day")} before the story`;
+const path = (u) => u.replace(/^https:\/\//, "").replace(/\/$/, "");
+
+function storyBlock(s, small) {
+  const idx = DATA.stories.indexOf(s);
+  const shot = el("a", { class: "sp shot", href: s.u, target: "_blank", rel: "noopener", "aria-label": "Open story: " + s.t });
+  sprite(shot, "s", idx);
+  const kick = el("p", { class: "kicker" }, small ? "Related story" : "Story", el("em", { text: ` · ${day(s.d)}${s.ty === "News" ? "" : " · " + s.ty}` }));
+  const body = el("div", { class: "body" }, kick,
+    el("h3", { class: "hed" }, el("a", { href: s.u, target: "_blank", rel: "noopener", text: s.t })),
+    small ? null : el("a", { class: "out url", href: s.u, target: "_blank", rel: "noopener", text: path(s.u) }));
+  return small ? el("div", { class: "rel" }, shot, body) : [shot, body];
+}
+
+function build(row) {
+  const cover = el("a", { class: "sp cover", href: row.u, target: "_blank", rel: "noopener", "aria-label": "Open this TikTok" });
+  const tt = el("section", { class: "side", "aria-label": "TikTok" }, cover,
+    el("div", { class: "body" },
+      el("p", { class: "kicker" }, row.k === "p" ? "TikTok photo post" : "TikTok", el("em", { text: ` · ${day(row.d)} · ${row.vt} views` })),
+      caption(row.c),
+      el("a", { class: "out", href: row.u, target: "_blank", rel: "noopener", text: "Open on TikTok" })));
+
+  let st;
+  if (row.s != null) {
+    const main = storyBlock(DATA.stories[row.s], false);
+    st = row.rel
+      ? el("section", { class: "side none", "aria-label": "Story" }, el("div", { class: "main" }, main),
+          el("p", { class: "why", text: "Also on this subject:" }), row.rel.map((i) => storyBlock(DATA.stories[i], true)))
+      : el("section", { class: "side", "aria-label": "Story" }, main);
+  } else if (row.rel) {
+    st = el("section", { class: "side none", "aria-label": "Related stories" },
+      el("p", { class: "why", text: "No story was written from this TikTok. Closest on the same subject:" }),
+      row.rel.map((i) => storyBlock(DATA.stories[i], true)));
+  } else {
+    st = el("section", { class: "side none", "aria-label": "Story" },
+      el("div", { class: "empty", text: "No story found on news.northeastern.edu for this TikTok." }));
+  }
+
+  const mark = el("span", { class: "mark", "aria-live": "polite" });
+  const head = el("header", { class: "head" },
+    el("span", { class: "num", "aria-hidden": "true" }),
+    el("span", { class: "pill " + row.st, text: PILL[row.st] }),
+    row.s != null ? el("span", { text: gapText(row.gap) }) : null,
+    (row.n || []).filter((n) => FLAGS[n]).map((n) => el("span", { class: "flag", text: FLAGS[n] })),
+    mark);
+
+  const btns = VERDICTS[row.st].map(([v, label]) => el("button", { type: "button", "data-v": v, "aria-pressed": "false", text: label }));
+  const note = el("input", { class: "note", id: "note-" + row.id, type: "text", maxlength: "500",
+    "aria-label": "Note for this pair", placeholder: row.s != null ? "Note, or the link to the right story" : "Know the story? Paste its link here" });
+  const node = el("article", { class: "pair", id: "t-" + row.id, "data-st": row.st }, head,
+    el("div", { class: "sides" }, tt, st),
+    el("footer", { class: "review" }, el("div", { class: "seg", role: "group", "aria-label": "Your mark" }, btns), note));
+
+  sprite(cover, "t", row.i);
+  btns.forEach((b) => b.addEventListener("click", () => {
+    setCur(row.id, false);
+    setReview(row.id, { v: (reviews[row.id] || {}).v === b.dataset.v ? "" : b.dataset.v });
+  }));
+  note.addEventListener("change", () => setReview(row.id, { note: note.value.trim() }));
+  note.addEventListener("focus", () => setCur(row.id, false));
+  const s = row.s != null ? DATA.stories[row.s] : null;
+  const hay = [row.c, s ? s.t + " " + s.u : "", (row.rel || []).map((i) => DATA.stories[i].t).join(" ")].join(" ").toLowerCase();
+  cards.set(row.id, { row, node, btns, note, mark, hay });
+  return node;
+}
+
+function paint(id) {
+  const c = cards.get(id); if (!c) return;
+  const r = reviews[id] || { v: "", note: "" };
+  if (r.v) c.node.dataset.v = r.v; else delete c.node.dataset.v;
+  c.btns.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === r.v)));
+  c.mark.textContent = r.v ? MARK[r.v] + (r.by ? " by " + r.by : "") : "";
+  if (document.activeElement !== c.note && c.note.value !== (r.note || "")) c.note.value = r.note || "";
+}
+
+/* ---------- filters, sort, progress ---------- */
+const inTab = (row) => state.tab === "all" || row.st === state.tab;
+function visibleIds() { return [...$("list").children].filter((n) => !n.hidden).map((n) => n.id.slice(2)); }
+function apply() {
+  const q = state.q.trim().toLowerCase();
+  const order = [...cards.values()].sort((a, b) =>
+    state.sort === "views" ? b.row.v - a.row.v : state.sort === "old" ? b.row.i - a.row.i : a.row.i - b.row.i);
+  let shown = 0;
+  const list = $("list");
+  for (const c of order) {
+    const v = (reviews[c.row.id] || {}).v || "";
+    const show = inTab(c.row) && (!q || c.hay.includes(q)) && (state.rv === "all" || (state.rv === "todo" ? !v : v === state.rv));
+    c.node.hidden = !show; if (show) shown++;
+    list.append(c.node);
+  }
+  $("blank").hidden = shown > 0;
+  for (const t of $("tabs").children) t.setAttribute("aria-pressed", String(t.dataset.k === state.tab));
+  $("tabnote").textContent = TABS.find((t) => t.k === state.tab).note;
+  if (cur && cards.get(cur).node.hidden) setCur(null, false);
+  progress();
+}
+function progress() {
+  let total = 0, done = 0;
+  const n = { ok: 0, wrong: 0, unsure: 0 };
+  for (const c of cards.values()) if (inTab(c.row)) { total++; const v = (reviews[c.row.id] || {}).v; if (v) { done++; n[v]++; } }
+  $("prog").textContent = `${done} of ${total} checked`;
+  $("meter").style.width = total ? `${done / total * 100}%` : "0";
+  $("tally").replaceChildren(...[["ok", "correct"], ["wrong", "wrong"], ["unsure", "not sure"]].filter(([k]) => n[k])
+    .map(([k, w]) => el("span", { class: k, title: `${n[k]} marked ${w}`, "aria-label": `${n[k]} marked ${w}`, text: `${{ ok: "✓", wrong: "✕", unsure: "?" }[k]} ${n[k]}` })));
+}
+function setTab(k, fromHash) {
+  state.tab = k; apply();
+  if (!fromHash) { try { history.replaceState(null, "", "#" + TABS.find((t) => t.k === k).slug); } catch (e) { location.hash = TABS.find((t) => t.k === k).slug; } }
+}
+function readHash() {
+  const t = TABS.find((x) => x.slug === location.hash.slice(1));
+  setTab(t ? t.k : "d", true);
+}
+
+/* ---------- keyboard ---------- */
+function setCur(id, scroll) {
+  if (cur && cards.get(cur)) cards.get(cur).node.classList.remove("cur");
+  cur = id;
+  if (!id) return;
+  const n = cards.get(id).node; n.classList.add("cur");
+  if (scroll) n.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+function step(dir) {
+  const ids = visibleIds(); if (!ids.length) return;
+  const i = ids.indexOf(cur);
+  setCur(ids[Math.max(0, Math.min(ids.length - 1, i < 0 ? 0 : i + dir))], true);
+}
+document.addEventListener("keydown", (e) => {
+  if (who.open || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+  const k = e.key.toLowerCase();
+  if (k === "j" || k === "k") { e.preventDefault(); step(k === "j" ? 1 : -1); return; }
+  const v = { 1: "ok", 2: "wrong", 3: "unsure" }[k];
+  if (v) {
+    if (!cur) { step(1); return; }
+    e.preventDefault(); setReview(cur, { v }); step(1);
+  }
+});
+
+/* ---------- copy results ---------- */
+$("copy").addEventListener("click", async () => {
+  const clean = (s) => String(s == null ? "" : s).replace(/[\t\r\n]+/g, " ");
+  const lines = [["tiktok_url", "tiktok_date", "status", "story_url", "mark", "note", "reviewer"].join("\t")];
+  for (const row of DATA.rows) {
+    const r = reviews[row.id] || {};
+    lines.push([row.u, row.d, PILL[row.st], row.s != null ? DATA.stories[row.s].u : "", r.v ? MARK[r.v].replace("Marked ", "") : "", r.note || "", r.by || ""].map(clean).join("\t"));
+  }
+  const b = $("copy");
+  try { await navigator.clipboard.writeText(lines.join("\n")); b.textContent = `Copied ${DATA.rows.length} rows`; }
+  catch (e) { b.textContent = "Copy was blocked"; }
+  setTimeout(() => { b.textContent = "Copy results"; }, 2400);
+});
+
+/* ---------- start ---------- */
+let qTimer = 0;
+$("q").addEventListener("input", (e) => { clearTimeout(qTimer); qTimer = setTimeout(() => { state.q = e.target.value; apply(); }, 120); });
+$("rv").addEventListener("change", (e) => { state.rv = e.target.value; apply(); });
+$("sort").addEventListener("change", (e) => { state.sort = e.target.value; apply(); });
+$("clear").addEventListener("click", () => { state.q = ""; state.rv = "all"; $("q").value = ""; $("rv").value = "all"; apply(); });
+window.addEventListener("hashchange", readHash);
+
+fetch("data.json").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((data) => {
+  DATA = data;
+  DATA.rows.forEach((row, i) => { row.i = i; });
+  $("audited").textContent = `Audited ${day(DATA.audited)}.`;
+  const count = (k) => DATA.rows.filter((r) => k === "all" || r.st === k).length;
+  TABS.forEach((t) => {
+    const b = el("button", { class: "tab", type: "button", "data-k": t.k }, el("b", { text: count(t.k) }), el("span", { text: t.label }));
+    b.addEventListener("click", () => setTab(t.k));
+    $("tabs").append(b);
+  });
+  const frag = document.createDocumentFragment();
+  DATA.rows.forEach((row) => frag.append(build(row)));
+  $("list").append(frag);
+  readHash();
+  showMe(); if (!me) askName();
+  connect();
+}).catch(() => { setSync("The audit data didn’t load. Reload the page to try again.", true); });
+})();
+</script>
+</body>
+</html>
