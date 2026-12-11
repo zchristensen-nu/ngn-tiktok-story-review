@@ -177,6 +177,9 @@ h1 { margin: 0; font: 600 34px/1.15 var(--display); letter-spacing: -.01em; text
   #sort, #rv { flex: 1 1 130px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+.pick { margin-top: 8px; height: 30px; padding: 0 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500; white-space: nowrap; }
+.pick:hover { border-color: var(--muted); }
+.pick[aria-pressed="true"] { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
 </style>
 </head>
 <body>
@@ -196,9 +199,9 @@ h1 { margin: 0; font: 600 34px/1.15 var(--display); letter-spacing: -.01em; text
     <select class="field" id="rv" aria-label="Filter by your marks">
       <option value="all">All marks</option>
       <option value="todo">Not checked yet</option>
-      <option value="ok">Marked correct</option>
-      <option value="wrong">Marked wrong</option>
-      <option value="unsure">Marked not sure</option>
+      <option value="ok">Yes or correct</option>
+      <option value="wrong">No or wrong</option>
+      <option value="unsure">Not sure</option>
     </select>
     <select class="field" id="sort" aria-label="Sort">
       <option value="new">Newest first</option>
@@ -211,7 +214,7 @@ h1 { margin: 0; font: 600 34px/1.15 var(--display); letter-spacing: -.01em; text
 </div>
 
 <div class="wrap">
-  <p class="sync"><span id="sync">Loading…</span><span class="keys">Keys: <kbd>J</kbd> <kbd>K</kbd> next and previous · <kbd>1</kbd> correct · <kbd>2</kbd> wrong · <kbd>3</kbd> not sure</span></p>
+  <p class="sync"><span id="sync">Loading…</span><span class="keys">Keys: <kbd>J</kbd> <kbd>K</kbd> next and previous · <kbd>1</kbd> yes · <kbd>2</kbd> no · <kbd>3</kbd> not sure</span></p>
   <main class="list" id="list" aria-live="off"></main>
   <p class="blank" id="blank" hidden>Nothing matches these filters. <button class="btn" id="clear" type="button">Clear search and filters</button></p>
   <p class="foot">How the pairs were made: “Already embedded” means the TikTok’s video ID was found inside the story, so it is exact. The other pairs were matched by comparing each caption with story headlines and text published since June 2023, so they need a human check. View counts are from the audit date. Marks are saved to a shared Google Sheet as you go.</p>
@@ -236,20 +239,24 @@ const day = (iso) => { const [y, m, d] = iso.split("-"); return `${+d} ${MONTHS[
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 const TABS = [
-  { k: "d", slug: "needs-embed", label: "Needs embed", note: "A clear source story that has no TikTok embedded on it yet. These are the backfill candidates. They were matched from the caption and headline, so check each one before embedding." },
+  { k: "d", slug: "needs-embed", label: "Needs embed", note: "A clear source story that has no TikTok embedded on it yet. These are the backfill candidates. They were matched from the caption and headline, so check each one: Yes embeds the TikTok in the story shown, No means it is the wrong story." },
   { k: "e", slug: "embedded", label: "Already embedded", note: "The story already contains this exact TikTok. Matched by video ID, so these are reliable and only need a spot check." },
-  { k: "r", slug: "related", label: "Related only", note: "No story was written from this TikTok, but the stories shown cover the same subject. Decide whether one is close enough to carry the embed." },
+  { k: "r", slug: "related", label: "Related only", note: "No story was written from this TikTok, but the stories shown cover the same subject. Pick the story to embed it in (both, if two fit), or choose Don’t embed." },
   { k: "n", slug: "no-story", label: "No story found", note: "Nothing on the site matches. Most of these are campus-life clips. If you know the story, paste its link in the note." },
   { k: "all", slug: "all", label: "All TikToks", note: "Every TikTok posted in 2026, from 23 January to 19 November." },
 ];
 const PILL = { d: "Needs embed", e: "Already embedded", r: "Related only", n: "No story found" };
 const VERDICTS = {
-  d: [["ok", "Correct match"], ["wrong", "Wrong story"], ["unsure", "Not sure"]],
+  d: [["ok", "Yes, embed"], ["wrong", "No, wrong story"], ["unsure", "Not sure"]],
   e: [["ok", "Correct match"], ["wrong", "Wrong story"], ["unsure", "Not sure"]],
-  r: [["ok", "Agree, related only"], ["wrong", "A direct story exists"], ["unsure", "Not sure"]],
+  r: [["wrong", "Don’t embed"], ["unsure", "Not sure"]],   // "yes" is the Embed here button on each story
   n: [["ok", "Agree, no story"], ["wrong", "A story exists"], ["unsure", "Not sure"]],
 };
-const MARK = { ok: "Marked correct", wrong: "Marked wrong", unsure: "Marked not sure" };
+// The decision as shown on the card and in the copied results. The sheet script has the same table.
+const WORDS = { d: { ok: "Embed", wrong: "Don’t embed: wrong story" }, r: { ok: "Embed", wrong: "Don’t embed" },
+  e: { ok: "Correct", wrong: "Wrong story" }, n: { ok: "No story", wrong: "A story exists" } };
+const words = (row, r) => !r.v ? "" : r.v === "unsure" ? "Not sure"
+  : WORDS[row.st][r.v] + (r.v === "ok" && r.e.length > 1 ? ` in ${r.e.length} stories` : "");
 const FLAGS = {
   "photo carousel: TikTok oEmbed does not support it": "Photo post: the standard TikTok embed won’t work",
   "story already embeds a different TikTok": "This story already has a different TikTok embedded",
@@ -277,8 +284,26 @@ function status() {
   if (failed) return setSync(dirty.size ? `Couldn’t reach the shared sheet. ${plural(dirty.size, "mark")} waiting in this browser, and the page will keep trying.` : "Couldn’t load the saved marks. Reload the page to try again.", true);
   setSync(dirty.size ? "Saving…" : "Every mark is saved to the shared sheet.");
 }
+// A review is {v, e, note}: v is ok / wrong / unsure, e lists the stories (by index) to embed the TikTok in.
+function get(id) {
+  const r = Object.assign({ v: "", e: [], note: "" }, reviews[id]), c = cards.get(id);
+  if (!Array.isArray(r.e)) r.e = [];
+  if (c && c.row.st === "r" && r.f !== 2) { r.v = ""; r.e = []; }           // marks from before the embed choices meant something else here
+  if (c && c.row.st === "d" && r.v === "ok" && !r.e.length) r.e = [c.row.s]; // an earlier plain "yes" meant the matched story
+  return r;
+}
+function pick(id, idx, on) {   // choose or drop one story to embed in
+  const r = get(id), e = r.e.filter((i) => i !== idx);
+  if (on === undefined ? !r.e.includes(idx) : on) e.push(idx);
+  setReview(id, { e, v: e.length ? "ok" : r.v === "ok" ? "" : r.v });
+}
+function verdict(id, v) {      // the buttons under each pair; pressing the active one clears it
+  const c = cards.get(id), r = get(id);
+  if (v === "ok" && c.row.st === "d") return pick(id, c.row.s);
+  setReview(id, { v: r.v === v ? "" : v, e: [] });
+}
 function setReview(id, patch) {
-  const r = Object.assign({ v: "", note: "" }, reviews[id], patch);
+  const r = Object.assign(get(id), patch, { f: 2 });
   if (isEmpty(r)) delete reviews[id]; else reviews[id] = r;
   dirty.add(id); keep(); paint(id); progress(); status(); flush();
 }
@@ -289,14 +314,14 @@ async function flush() {
   while (dirty.size) {
     const id = dirty.values().next().value, c = cards.get(id);
     if (!c) { dirty.delete(id); continue; }
-    const r = reviews[id] || {}, sent = JSON.stringify(r);
+    const r = get(id), sent = JSON.stringify(r);
     try {
       const res = await fetch(SCRIPT_URL, { method: "POST", signal: AbortSignal.timeout(20000), body: JSON.stringify({
         id, url: c.row.u, date: c.row.d, status: PILL[c.row.st], story: c.row.s != null ? DATA.stories[c.row.s].u : "",
-        v: r.v || "", note: r.note || "" }) });
+        v: r.v, embed: r.e.map((i) => DATA.stories[i].u), f: 2, note: r.note }) });
       const j = await res.json();
       if (!j.ok) throw new Error(j.error);
-      if (JSON.stringify(reviews[id] || {}) === sent) dirty.delete(id);   // otherwise it changed while sending: go round again
+      if (JSON.stringify(get(id)) === sent) dirty.delete(id);   // otherwise it changed while sending: go round again
       failed = false;
     } catch (e) { failed = true; retry = setTimeout(flush, 30000); break; }
   }
@@ -311,7 +336,8 @@ async function pull() {
     for (const x of j.rows || []) {
       const id = String(x.id); seen.add(id);
       if (dirty.has(id) || !cards.has(id)) continue;
-      const r = { v: MARK[x.v] ? x.v : "", note: String(x.note || "") };
+      const r = { v: ["ok", "wrong", "unsure"].includes(x.v) ? x.v : "", note: String(x.note || ""), f: x.f === 2 ? 2 : 1,
+        e: (Array.isArray(x.embed) ? x.embed : []).map((u) => DATA.stories.findIndex((t) => t.u === u)).filter((i) => i >= 0) };
       if (isEmpty(r)) delete reviews[id]; else reviews[id] = r;
       paint(id);
     }
@@ -353,7 +379,7 @@ const gapText = (g) => g === 0 ? "TikTok posted the same day as the story"
   : `TikTok posted ${plural(-g, "day")} before the story`;
 const path = (u) => u.replace(/^https:\/\//, "").replace(/\/$/, "");
 
-function storyBlock(s, small) {
+function storyBlock(s, small, pickLabel, picks) {
   const idx = DATA.stories.indexOf(s);
   const shot = el("a", { class: "sp shot", href: s.u, target: "_blank", rel: "noopener", "aria-label": "Open story: " + s.t });
   sprite(shot, "s", idx);
@@ -361,6 +387,10 @@ function storyBlock(s, small) {
   const body = el("div", { class: "body" }, kick,
     el("h3", { class: "hed" }, el("a", { href: s.u, target: "_blank", rel: "noopener", text: s.t })),
     small ? null : el("a", { class: "out url", href: s.u, target: "_blank", rel: "noopener", text: path(s.u) }));
+  if (pickLabel) {
+    const b = el("button", { class: "pick", type: "button", "aria-pressed": "false", "data-label": pickLabel, text: pickLabel });
+    body.append(el("div", {}, b)); picks.push([idx, b]);
+  }
   return small ? el("div", { class: "rel" }, shot, body) : [shot, body];
 }
 
@@ -373,16 +403,17 @@ function build(row) {
       el("a", { class: "out", href: row.u, target: "_blank", rel: "noopener", text: "Open on TikTok" })));
 
   let st;
+  const picks = [];
   if (row.s != null) {
     const main = storyBlock(DATA.stories[row.s], false);
     st = row.rel
       ? el("section", { class: "side none", "aria-label": "Story" }, el("div", { class: "main" }, main),
-          el("p", { class: "why", text: "Also on this subject:" }), row.rel.map((i) => storyBlock(DATA.stories[i], true)))
+          el("p", { class: "why", text: "Also on this subject:" }), row.rel.map((i) => storyBlock(DATA.stories[i], true, "Embed here", picks)))
       : el("section", { class: "side", "aria-label": "Story" }, main);
   } else if (row.rel) {
     st = el("section", { class: "side none", "aria-label": "Related stories" },
-      el("p", { class: "why", text: "No story was written from this TikTok. Closest on the same subject:" }),
-      row.rel.map((i) => storyBlock(DATA.stories[i], true)));
+      el("p", { class: "why", text: "No story was written from this TikTok. " + (row.rel.length > 1 ? "Embed it in one of these related stories, or both?" : "Embed it in this related story?") }),
+      row.rel.map((i) => storyBlock(DATA.stories[i], true, "Embed here", picks)));
   } else {
     st = el("section", { class: "side none", "aria-label": "Story" },
       el("div", { class: "empty", text: "No story found on news.northeastern.edu for this TikTok." }));
@@ -404,25 +435,24 @@ function build(row) {
     el("footer", { class: "review" }, el("div", { class: "seg", role: "group", "aria-label": "Your mark" }, btns), note));
 
   sprite(cover, "t", row.i);
-  btns.forEach((b) => b.addEventListener("click", () => {
-    setCur(row.id, false);
-    setReview(row.id, { v: (reviews[row.id] || {}).v === b.dataset.v ? "" : b.dataset.v });
-  }));
+  btns.forEach((b) => b.addEventListener("click", () => { setCur(row.id, false); verdict(row.id, b.dataset.v); }));
+  picks.forEach(([idx, b]) => b.addEventListener("click", () => { setCur(row.id, false); pick(row.id, idx); }));
   note.addEventListener("change", () => setReview(row.id, { note: note.value.trim() }));
   note.addEventListener("focus", () => setCur(row.id, false));
   const s = row.s != null ? DATA.stories[row.s] : null;
   const hay = [row.c, s ? s.t + " " + s.u : "", (row.rel || []).map((i) => DATA.stories[i].t).join(" ")].join(" ").toLowerCase();
-  cards.set(row.id, { row, node, btns, note, mark, hay });
+  cards.set(row.id, { row, node, btns, picks, note, mark, hay });
   return node;
 }
 
 function paint(id) {
   const c = cards.get(id); if (!c) return;
-  const r = reviews[id] || { v: "", note: "" };
+  const r = get(id), row = c.row;
   if (r.v) c.node.dataset.v = r.v; else delete c.node.dataset.v;
-  c.btns.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === r.v)));
-  c.mark.textContent = r.v ? MARK[r.v] : "";
-  if (document.activeElement !== c.note && c.note.value !== (r.note || "")) c.note.value = r.note || "";
+  c.btns.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === "ok" && row.st === "d" ? r.e.includes(row.s) : b.dataset.v === r.v)));
+  c.picks.forEach(([idx, b]) => { const on = r.e.includes(idx); b.setAttribute("aria-pressed", String(on)); b.textContent = (on ? "✓ " : "") + b.dataset.label; });
+  c.mark.textContent = words(row, r);
+  if (document.activeElement !== c.note && c.note.value !== r.note) c.note.value = r.note;
 }
 
 /* ---------- filters, sort, progress ---------- */
@@ -435,7 +465,7 @@ function apply() {
   let shown = 0;
   const list = $("list");
   for (const c of order) {
-    const v = (reviews[c.row.id] || {}).v || "";
+    const v = get(c.row.id).v;
     const show = inTab(c.row) && (!q || c.hay.includes(q)) && (state.rv === "all" || (state.rv === "todo" ? !v : v === state.rv));
     c.node.hidden = !show; if (show) shown++;
     list.append(c.node);
@@ -449,7 +479,7 @@ function apply() {
 function progress() {
   let total = 0, done = 0;
   const n = { ok: 0, wrong: 0, unsure: 0 };
-  for (const c of cards.values()) if (inTab(c.row)) { total++; const v = (reviews[c.row.id] || {}).v; if (v) { done++; n[v]++; } }
+  for (const c of cards.values()) if (inTab(c.row)) { total++; const v = get(c.row.id).v; if (v) { done++; n[v]++; } }
   $("prog").textContent = `${done} of ${total} checked`;
   $("meter").style.width = total ? `${done / total * 100}%` : "0";
   $("tally").replaceChildren(...[["ok", "correct"], ["wrong", "wrong"], ["unsure", "not sure"]].filter(([k]) => n[k])
@@ -484,17 +514,21 @@ document.addEventListener("keydown", (e) => {
   const v = { 1: "ok", 2: "wrong", 3: "unsure" }[k];
   if (v) {
     if (!cur) { step(1); return; }
-    e.preventDefault(); setReview(cur, { v }); step(1);
+    e.preventDefault();
+    const row = cards.get(cur).row, opts = row.st === "d" ? [row.s] : row.st === "r" ? row.rel : null;
+    if (v === "ok" && opts) { if (opts.length !== 1) return; pick(cur, opts[0], true); }   // two stories: pick with the buttons
+    else if (get(cur).v !== v) verdict(cur, v);
+    step(1);
   }
 });
 
 /* ---------- copy results ---------- */
 $("copy").addEventListener("click", async () => {
   const clean = (s) => String(s == null ? "" : s).replace(/[\t\r\n]+/g, " ");
-  const lines = [["tiktok_url", "tiktok_date", "status", "story_url", "mark", "note"].join("\t")];
+  const lines = [["tiktok_url", "tiktok_date", "status", "matched_story", "decision", "embed_in", "note"].join("\t")];
   for (const row of DATA.rows) {
-    const r = reviews[row.id] || {};
-    lines.push([row.u, row.d, PILL[row.st], row.s != null ? DATA.stories[row.s].u : "", r.v ? MARK[r.v].replace("Marked ", "") : "", r.note || ""].map(clean).join("\t"));
+    const r = get(row.id);
+    lines.push([row.u, row.d, PILL[row.st], row.s != null ? DATA.stories[row.s].u : "", words(row, r), r.e.map((i) => DATA.stories[i].u).join(" "), r.note].map(clean).join("\t"));
   }
   const b = $("copy");
   try { await navigator.clipboard.writeText(lines.join("\n")); b.textContent = `Copied ${DATA.rows.length} rows`; }

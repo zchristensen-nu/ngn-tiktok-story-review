@@ -17,9 +17,20 @@ Until that URL is in the page, marks stay in each reviewer's own browser. They a
 
 ## What lands in the sheet
 
-A **Reviews** tab with one row per TikTok that someone has marked: the TikTok link and date, the audit status, the matched story link, the mark (Correct, Wrong or Not sure), the note and when it was saved. A pair marked twice keeps the latest mark, and clearing a mark removes its row. Rows appear as the review goes, so you can watch it fill in.
+A **Reviews** tab with one row per TikTok that someone has marked: the TikTok link and date, the audit status, the matched story link, the decision, the stories to embed it in (one link per line), the note and when it was saved. A pair marked twice keeps the latest decision, and clearing it removes its row. Rows appear as the review goes, so you can watch it fill in.
 
-Leave the **TikTok ID** column and the wording in the **Mark** column alone: the page uses them to show what has already been checked. You can change a mark by hand as long as it is one of the three words.
+The **Decision** wording depends on the audit status:
+
+| Audit status | Yes | No |
+| --- | --- | --- |
+| Needs embed | Embed | Don’t embed: wrong story |
+| Related only | Embed | Don’t embed |
+| Already embedded | Correct | Wrong story |
+| No story found | No story | A story exists |
+
+Any of them can also be **Not sure**. **Embed in** is the list to work from for the backfill.
+
+Leave the **TikTok ID** column and the wording in the **Decision** column alone: the page uses them to show what has already been checked.
 
 ## If you change the script later
 
