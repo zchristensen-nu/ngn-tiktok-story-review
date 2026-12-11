@@ -177,14 +177,6 @@ h1 { margin: 0; font: 600 34px/1.15 var(--display); letter-spacing: -.01em; text
   #sort, #rv { flex: 1 1 130px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
-.link { padding: 0; border: 0; background: none; color: var(--accent); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-dialog { width: min(400px, calc(100vw - 32px)); padding: 24px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); }
-dialog::backdrop { background: rgb(10 12 18 / .55); }
-dialog form { display: flex; flex-direction: column; gap: 10px; }
-dialog h2 { margin: 0; font: 600 22px/1.2 var(--display); }
-dialog p { margin: 0 0 6px; color: var(--muted); }
-dialog label { font-size: 13px; font-weight: 600; }
-.btn.primary { margin-top: 6px; background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -219,21 +211,11 @@ dialog label { font-size: 13px; font-weight: 600; }
 </div>
 
 <div class="wrap">
-  <p class="sync"><span><span id="sync">Loading…</span> <button class="link" id="me" type="button"></button></span><span class="keys">Keys: <kbd>J</kbd> <kbd>K</kbd> next and previous · <kbd>1</kbd> correct · <kbd>2</kbd> wrong · <kbd>3</kbd> not sure</span></p>
+  <p class="sync"><span id="sync">Loading…</span><span class="keys">Keys: <kbd>J</kbd> <kbd>K</kbd> next and previous · <kbd>1</kbd> correct · <kbd>2</kbd> wrong · <kbd>3</kbd> not sure</span></p>
   <main class="list" id="list" aria-live="off"></main>
   <p class="blank" id="blank" hidden>Nothing matches these filters. <button class="btn" id="clear" type="button">Clear search and filters</button></p>
-  <p class="foot">How the pairs were made: “Already embedded” means the TikTok’s video ID was found inside the story, so it is exact. The other pairs were matched by comparing each caption with story headlines and text published since June 2023, so they need a human check. View counts are from the audit date. Marks are saved to a shared Google Sheet with the reviewer’s name; a pair marked twice keeps the latest mark.</p>
+  <p class="foot">How the pairs were made: “Already embedded” means the TikTok’s video ID was found inside the story, so it is exact. The other pairs were matched by comparing each caption with story headlines and text published since June 2023, so they need a human check. View counts are from the audit date. Marks are saved to a shared Google Sheet as you go.</p>
 </div>
-
-<dialog id="who" aria-labelledby="whohead">
-  <form method="dialog" id="whoform">
-    <h2 id="whohead">Who’s reviewing?</h2>
-    <p>Your name is saved next to each pair you mark, so the team can see who checked it.</p>
-    <label for="whoname">Your name</label>
-    <input class="field" id="whoname" required maxlength="60" autocomplete="name">
-    <button class="btn primary">Start reviewing</button>
-  </form>
-</dialog>
 
 <script>
 (() => {
@@ -281,11 +263,10 @@ let cur = null;                   // id of the keyboard-current card
 
 /* ---------- saving marks ---------- */
 // Marks go to a Google Sheet through the Apps Script in apps-script/Code.gs. See SETUP.md.
-const SCRIPT_URL = "";
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycby5H77FPx2WBgI2z41KibbgzLdWHAeyrfe4IDB22n9Hax5zi4aXeeJW5_1tTM5uppHQZQ/exec";
 const LS = "tiktok-story-review-v1";
 const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(LS + k)); return v == null ? d : v; } catch (e) { return d; } };
 const store = (k, v) => { try { localStorage.setItem(LS + k, JSON.stringify(v)); } catch (e) { /* private mode */ } };
-let me = String(read("-name", "") || "");
 const dirty = new Set(read("-dirty", []));   // ids whose latest mark has not reached the sheet yet
 let sending = false, failed = false, retry = 0;
 const isEmpty = (r) => !r || (!r.v && !r.note);
@@ -293,11 +274,11 @@ const keep = () => { store("", reviews); store("-dirty", [...dirty]); };
 const setSync = (text, warn) => { const n = $("sync"); n.textContent = text; n.className = warn ? "warn" : ""; };
 function status() {
   if (!SCRIPT_URL) return setSync("The shared sheet isn’t connected yet. Marks are kept in this browser only.", true);
-  if (failed) return setSync(dirty.size ? `Couldn’t reach the shared sheet. ${plural(dirty.size, "mark")} waiting in this browser, and the page will keep trying.` : "Couldn’t load the team’s marks. Reload the page to try again.", true);
-  setSync(dirty.size ? "Saving…" : "Every mark is saved to the team’s shared sheet.");
+  if (failed) return setSync(dirty.size ? `Couldn’t reach the shared sheet. ${plural(dirty.size, "mark")} waiting in this browser, and the page will keep trying.` : "Couldn’t load the saved marks. Reload the page to try again.", true);
+  setSync(dirty.size ? "Saving…" : "Every mark is saved to the shared sheet.");
 }
 function setReview(id, patch) {
-  const r = Object.assign({ v: "", note: "" }, reviews[id], patch, { by: me });
+  const r = Object.assign({ v: "", note: "" }, reviews[id], patch);
   if (isEmpty(r)) delete reviews[id]; else reviews[id] = r;
   dirty.add(id); keep(); paint(id); progress(); status(); flush();
 }
@@ -312,7 +293,7 @@ async function flush() {
     try {
       const res = await fetch(SCRIPT_URL, { method: "POST", signal: AbortSignal.timeout(20000), body: JSON.stringify({
         id, url: c.row.u, date: c.row.d, status: PILL[c.row.st], story: c.row.s != null ? DATA.stories[c.row.s].u : "",
-        v: r.v || "", note: r.note || "", name: r.by || me }) });
+        v: r.v || "", note: r.note || "" }) });
       const j = await res.json();
       if (!j.ok) throw new Error(j.error);
       if (JSON.stringify(reviews[id] || {}) === sent) dirty.delete(id);   // otherwise it changed while sending: go round again
@@ -330,7 +311,7 @@ async function pull() {
     for (const x of j.rows || []) {
       const id = String(x.id); seen.add(id);
       if (dirty.has(id) || !cards.has(id)) continue;
-      const r = { v: MARK[x.v] ? x.v : "", note: String(x.note || ""), by: String(x.name || "") };
+      const r = { v: MARK[x.v] ? x.v : "", note: String(x.note || "") };
       if (isEmpty(r)) delete reviews[id]; else reviews[id] = r;
       paint(id);
     }
@@ -347,18 +328,6 @@ async function connect() {
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && DATA) pull().then(flush); });
 window.addEventListener("online", flush);
-
-/* ---------- who is reviewing ---------- */
-const who = $("who");
-function showMe() { $("me").textContent = me ? `Reviewing as ${me}` : "Add your name"; }
-function askName() { $("whoname").value = me; who.showModal(); }
-$("me").addEventListener("click", askName);
-who.addEventListener("cancel", (e) => { if (!me) e.preventDefault(); });
-$("whoform").addEventListener("submit", (e) => {
-  const v = $("whoname").value.trim().slice(0, 60);
-  if (!v) { e.preventDefault(); return; }
-  me = v; store("-name", me); showMe();
-});
 
 /* ---------- building cards ---------- */
 function sprite(node, prefix, i) {
@@ -452,7 +421,7 @@ function paint(id) {
   const r = reviews[id] || { v: "", note: "" };
   if (r.v) c.node.dataset.v = r.v; else delete c.node.dataset.v;
   c.btns.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === r.v)));
-  c.mark.textContent = r.v ? MARK[r.v] + (r.by ? " by " + r.by : "") : "";
+  c.mark.textContent = r.v ? MARK[r.v] : "";
   if (document.activeElement !== c.note && c.note.value !== (r.note || "")) c.note.value = r.note || "";
 }
 
@@ -509,7 +478,7 @@ function step(dir) {
   setCur(ids[Math.max(0, Math.min(ids.length - 1, i < 0 ? 0 : i + dir))], true);
 }
 document.addEventListener("keydown", (e) => {
-  if (who.open || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+  if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
   const k = e.key.toLowerCase();
   if (k === "j" || k === "k") { e.preventDefault(); step(k === "j" ? 1 : -1); return; }
   const v = { 1: "ok", 2: "wrong", 3: "unsure" }[k];
@@ -522,10 +491,10 @@ document.addEventListener("keydown", (e) => {
 /* ---------- copy results ---------- */
 $("copy").addEventListener("click", async () => {
   const clean = (s) => String(s == null ? "" : s).replace(/[\t\r\n]+/g, " ");
-  const lines = [["tiktok_url", "tiktok_date", "status", "story_url", "mark", "note", "reviewer"].join("\t")];
+  const lines = [["tiktok_url", "tiktok_date", "status", "story_url", "mark", "note"].join("\t")];
   for (const row of DATA.rows) {
     const r = reviews[row.id] || {};
-    lines.push([row.u, row.d, PILL[row.st], row.s != null ? DATA.stories[row.s].u : "", r.v ? MARK[r.v].replace("Marked ", "") : "", r.note || "", r.by || ""].map(clean).join("\t"));
+    lines.push([row.u, row.d, PILL[row.st], row.s != null ? DATA.stories[row.s].u : "", r.v ? MARK[r.v].replace("Marked ", "") : "", r.note || ""].map(clean).join("\t"));
   }
   const b = $("copy");
   try { await navigator.clipboard.writeText(lines.join("\n")); b.textContent = `Copied ${DATA.rows.length} rows`; }
@@ -555,7 +524,6 @@ fetch("data.json").then((r) => { if (!r.ok) throw new Error(r.status); return r.
   DATA.rows.forEach((row) => frag.append(build(row)));
   $("list").append(frag);
   readHash();
-  showMe(); if (!me) askName();
   connect();
 }).catch(() => { setSync("The audit data didn’t load. Reload the page to try again.", true); });
 })();
